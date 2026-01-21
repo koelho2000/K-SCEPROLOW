@@ -1,5 +1,5 @@
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { BuildingType, District, HVACSystem, DHWSystem, AppState, CalculatedMetrics } from './types';
 import { calculateSCE } from './utils/calculations';
 import Sidebar from './components/Sidebar';
@@ -68,10 +68,10 @@ const INITIAL_STATE: AppState = {
     efficiency: 15,
   },
   renewables: {
-    solarThermalArea: 10,
-    solarThermalPower: 5,
-    pvArea: 20,
-    pvPower: 3,
+    solarThermalArea: 1,
+    solarThermalPower: 0,
+    pvArea: 0,
+    pvPower: 0,
   },
 };
 
@@ -81,6 +81,26 @@ const App: React.FC = () => {
   const [showMethodology, setShowMethodology] = useState(false);
 
   const metrics = useMemo(() => calculateSCE(state), [state]);
+
+  // Sync renewables values if limits change due to load variations (Building type, efficiency, etc.)
+  useEffect(() => {
+    let changed = false;
+    const newRenewables = { ...state.renewables };
+    
+    if (state.renewables.pvPower > metrics.maxAllowedPVPower) {
+      newRenewables.pvPower = metrics.maxAllowedPVPower;
+      changed = true;
+    }
+    
+    if (state.renewables.solarThermalArea > metrics.maxAllowedSolarThermalArea) {
+      newRenewables.solarThermalArea = metrics.maxAllowedSolarThermalArea;
+      changed = true;
+    }
+
+    if (changed) {
+      setState(prev => ({ ...prev, renewables: newRenewables }));
+    }
+  }, [metrics.maxAllowedPVPower, metrics.maxAllowedSolarThermalArea]);
 
   const updateState = <T extends keyof AppState>(category: T, updates: Partial<AppState[T]>) => {
     setState(prev => ({
@@ -251,28 +271,41 @@ const App: React.FC = () => {
           </Section>
 
           <Section title="13. Solar Térm." icon={<IconFlame />}>
-            <SliderField label="Área Colectores" unit="m²" min={0} max={100} step={1} value={state.renewables.solarThermalArea} onChange={(v) => updateState('renewables', { solarThermalArea: v })} />
+            <SliderField 
+              label="Área Colectores" unit="m²" min={0} 
+              max={Math.ceil(metrics.maxAllowedSolarThermalArea)} 
+              step={0.1} 
+              value={Math.min(state.renewables.solarThermalArea, metrics.maxAllowedSolarThermalArea)} 
+              onChange={(v) => updateState('renewables', { solarThermalArea: v })} 
+            />
             <div className="flex justify-between items-center p-2 bg-emerald-50 rounded-lg border border-emerald-100">
                <div className="flex flex-col">
                   <span className="text-[8px] font-black text-emerald-600 uppercase">Sugestão (Base AQS)</span>
                   <span className="text-[11px] font-bold text-emerald-800">{metrics.recommendedSolarThermalKW.toFixed(2)} kWp</span>
                </div>
                <div className="flex flex-col text-right">
-                  <span className="text-[8px] font-black text-emerald-600 uppercase">Potência Instalada</span>
-                  <span className="text-[11px] font-bold text-emerald-800">{metrics.solarThermalInstalledKW.toFixed(2)} kWp</span>
+                  <span className="text-[8px] font-black text-emerald-600 uppercase">Limite Útil (RIEE 0)</span>
+                  <span className="text-[11px] font-bold text-emerald-800">{metrics.maxAllowedSolarThermalArea.toFixed(1)} m²</span>
                </div>
             </div>
           </Section>
 
           <Section title="14. Fotovolt." icon={<IconGrid />}>
-            <SliderField label="Potência PV" unit="kWp" min={0} max={100} step={0.5} value={state.renewables.pvPower} onChange={(v) => updateState('renewables', { pvPower: v })} />
+            <SliderField 
+              label="Potência PV" unit="kWp" min={0} 
+              max={Math.ceil(metrics.maxAllowedPVPower)} 
+              step={0.1} 
+              value={Math.min(state.renewables.pvPower, metrics.maxAllowedPVPower)} 
+              onChange={(v) => updateState('renewables', { pvPower: v })} 
+            />
             <div className="flex justify-between items-center p-2 bg-blue-50 rounded-lg border border-blue-100">
                <div className="flex flex-col">
-                  <span className="text-[8px] font-black text-blue-600 uppercase">Potência Pico (Estimada)</span>
+                  <span className="text-[8px] font-black text-blue-600 uppercase">Pico Elétrico</span>
                   <span className="text-[11px] font-bold text-blue-800">{metrics.peakElectricDemandKW.toFixed(2)} kW</span>
                </div>
-               <div className="text-right">
-                  <p className="text-[8px] font-medium text-blue-500 max-w-[120px] leading-tight">Valor de referência para cobertura do consumo instantâneo.</p>
+               <div className="flex flex-col text-right">
+                  <span className="text-[8px] font-black text-blue-600 uppercase">Limite Útil (RIEE 0)</span>
+                  <span className="text-[11px] font-bold text-blue-800">{metrics.maxAllowedPVPower.toFixed(1)} kWp</span>
                </div>
             </div>
           </Section>

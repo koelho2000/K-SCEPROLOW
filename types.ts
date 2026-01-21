@@ -145,4 +145,7 @@ export interface CalculatedMetrics {
   peakElectricDemandKW: number;
   solarThermalInstalledKW: number;
   recommendedSolarThermalKW: number;
+  // Dynamic Limits for Sliders
+  maxAllowedPVPower: number;
+  maxAllowedSolarThermalArea: number;
 }
